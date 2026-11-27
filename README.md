@@ -7,6 +7,7 @@ A minimal Android display switcher based on the display-management approach used
 - Keeps the Native profile read-only: it cannot be edited or deleted.
 - Stores one Custom profile (width, height, DPI) in app settings.
 - One large center button switches between Native and Custom immediately.
+- A Quick Settings tile provides the same one-tap toggle from the notification shade.
 - Permission can be granted either directly through ADB or through Shizuku.
 - Includes recovery commands in the in-app help.
 
@@ -23,8 +24,12 @@ Then reopen DPI.
 2. On Android 11+, Shizuku can be started using Wireless debugging; a computer with ADB can also be used.
 3. In DPI, tap the center button and approve the Shizuku request. DPI then asks Shizuku to grant `WRITE_SECURE_SETTINGS` once.
 
-## Build
-GitHub Actions builds a debug APK on every push to `main`. Download the `DPI-debug` artifact from the workflow run.
+## Updates and signing
+- Application ID remains `app.dpi.switcher`; do not change it between updates.
+- Every GitHub Actions build uses the same debug keystore at `keystore/dpi-debug.keystore`, so a new APK can be installed over the previous APK without uninstalling.
+- The keystore is committed to this repository so no GitHub Secrets are needed. It is a **debug-only signing key**, not suitable for a production release. Anyone who can access this public repository can copy it; do not use this key for any other app or sensitive distribution.
+- CI sets `versionCode` to the GitHub Actions run number so each subsequent workflow build has a higher version code.
+- Download the `DPI-N` artifact from the corresponding GitHub Actions run.
 
 ## Recovery
 If the display becomes difficult to use, connect ADB and run:
