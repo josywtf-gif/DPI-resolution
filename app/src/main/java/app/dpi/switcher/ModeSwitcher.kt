@@ -4,7 +4,7 @@ import android.content.Context
 
 object ModeSwitcher {
     fun toggle(context: Context): Boolean {
-        if (!DisplayShell.hasAccess(context)) throw SecurityException("Нет разрешения WRITE_SECURE_SETTINGS")
+        if (!DisplayShell.hasAccess(context)) throw SecurityException("Нет разрешения Shizuku")
         val prefs = context.getSharedPreferences("dpi", Context.MODE_PRIVATE)
         val customActive = prefs.getBoolean("custom_active", false)
         val targetCustom = !customActive
