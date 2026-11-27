@@ -45,6 +45,11 @@ class MainActivity : Activity() {
         if (DisplayShell.hasAccess(this)) loadNative() else showAccessRequired()
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (DisplayShell.hasAccess(this)) loadNative() else showAccessRequired()
+    }
+
     override fun onDestroy() {
         Shizuku.removeRequestPermissionResultListener(permissionListener)
         super.onDestroy()
