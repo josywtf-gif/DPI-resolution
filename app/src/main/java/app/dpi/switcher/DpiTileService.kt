@@ -42,7 +42,8 @@ class DpiTileService : TileService() {
 
     private fun refreshTile() {
         val tile = qsTile ?: return
-        val custom = getSharedPreferences("dpi", MODE_PRIVATE).getBoolean("custom_active", false)
+        val custom = try { ModeSwitcher.isCustomActive(this) }
+            catch (_: Exception) { getSharedPreferences("dpi", MODE_PRIVATE).getBoolean("custom_active", false) }
         tile.icon = Icon.createWithResource(this, R.drawable.ic_dpi_tile)
         tile.label = if (custom) "DPI: настроенное" else "DPI: родное"
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {

@@ -10,12 +10,13 @@ import android.os.Bundle
 import android.service.quicksettings.TileService
 import android.view.Gravity
 import android.view.View
-import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import rikka.shizuku.Shizuku
 
 class MainActivity : Activity() {
@@ -25,6 +26,7 @@ class MainActivity : Activity() {
     private lateinit var detail: TextView
     private lateinit var hint: TextView
     private var customActive = false
+    private var switchInProgress = false
     private var nativeProfile: DisplayProfile? = null
 
     private val permissionListener = Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
@@ -36,19 +38,18 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        WindowCompat.setDecorFitsSystemWindows(window, true)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = Color.rgb(10, 18, 14)
         window.navigationBarColor = Color.rgb(10, 18, 14)
         window.decorView.systemUiVisibility = 0
         Shizuku.addRequestPermissionResultListener(permissionListener)
-        customActive = prefs.getBoolean("custom_active", false)
         buildUi()
         if (DisplayShell.hasAccess(this)) loadNative() else showAccessRequired()
     }
 
     override fun onResume() {
         super.onResume()
-        if (::toggle.isInitialized) {
+        if (::toggle.isInitialized && !switchInProgress) {
             if (DisplayShell.hasAccess(this)) loadNative() else showAccessRequired()
         }
     }
@@ -61,9 +62,15 @@ class MainActivity : Activity() {
     private fun buildUi() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(22), dp(10), dp(22), dp(18))
+            setPadding(dp(22), 0, dp(22), 0)
             setBackgroundColor(Color.rgb(10, 18, 14))
         }
+        ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            view.setPadding(dp(22), bars.top + dp(8), dp(22), bars.bottom + dp(14))
+            insets
+        }
+
         val header = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             orientation = LinearLayout.HORIZONTAL
@@ -82,7 +89,7 @@ class MainActivity : Activity() {
             background = rounded(Color.rgb(24, 39, 30), dp(18).toFloat())
             setOnClickListener { startActivity(Intent(this@MainActivity, SettingsActivity::class.java)) }
         }, LinearLayout.LayoutParams(dp(48), dp(48)))
-        root.addView(header)
+        root.addView(header, LinearLayout.LayoutParams(-1, dp(58)))
 
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -90,7 +97,7 @@ class MainActivity : Activity() {
         }
         state = TextView(this).apply {
             textSize = 12f
-            letterSpacing = .18f
+            letterSpacing = .16f
             gravity = Gravity.CENTER
             setPadding(dp(16), dp(9), dp(16), dp(9))
             setTextColor(MINT)
@@ -98,7 +105,7 @@ class MainActivity : Activity() {
         }
         content.addView(state)
         toggle = TextView(this).apply {
-            textSize = 19f
+            textSize = 18f
             gravity = Gravity.CENTER
             isClickable = true
             isFocusable = true
@@ -108,8 +115,8 @@ class MainActivity : Activity() {
             elevation = dp(8).toFloat()
             setOnClickListener { switchMode() }
         }
-        content.addView(toggle, LinearLayout.LayoutParams(dp(224), dp(224)).apply {
-            topMargin = dp(30); bottomMargin = dp(24)
+        content.addView(toggle, LinearLayout.LayoutParams(dp(220), dp(220)).apply {
+            topMargin = dp(26); bottomMargin = dp(18)
             gravity = Gravity.CENTER
         })
         detail = TextView(this).apply {
@@ -122,14 +129,15 @@ class MainActivity : Activity() {
         root.addView(content, LinearLayout.LayoutParams(-1, 0, 1f))
 
         hint = TextView(this).apply {
-            text = "Одно нажатие — переключение между двумя профилями экрана"
+            text = "Одно нажатие — переключение между родным и пользовательским профилем"
             textSize = 12f
             gravity = Gravity.CENTER
             setTextColor(Color.rgb(111, 130, 117))
-            setPadding(dp(12), dp(12), dp(12), dp(4))
+            setPadding(dp(12), dp(10), dp(12), dp(4))
         }
-        root.addView(hint)
+        root.addView(hint, LinearLayout.LayoutParams(-1, dp(52)))
         setContentView(root)
+        ViewCompat.requestApplyInsets(root)
         render()
     }
 
@@ -137,9 +145,12 @@ class MainActivity : Activity() {
         Thread {
             try {
                 val profile = DisplayShell.readNativeProfile(this@MainActivity)
+                val actualCustom = DisplayShell.isCustomActive(this@MainActivity, profile)
+                prefs.edit().putBoolean("custom_active", actualCustom).apply()
                 runOnUiThread {
                     nativeProfile = profile
-                    detail.text = "Родной экран  ·  ${profile.width} × ${profile.height}  ·  ${profile.dpi} DPI"
+                    customActive = actualCustom
+                    detail.text = if (actualCustom) currentCustomDescription() else nativeDescription(profile)
                     render()
                 }
             } catch (e: Exception) {
@@ -156,27 +167,32 @@ class MainActivity : Activity() {
         state.text = "ТРЕБУЕТСЯ ДОСТУП SHIZUKU"
         toggle.text = "ПОДКЛЮЧИТЬ"
         toggle.background = oval(MINT)
-        detail.text = "Запустите Shizuku и подтвердите запрос доступа"
         toggle.setOnClickListener {
             try { DisplayShell.requestAccess(this) }
             catch (e: Exception) { toast(e.message ?: "Запустите Shizuku и повторите") }
         }
+        detail.text = "Запустите Shizuku и подтвердите запрос доступа"
     }
 
     private fun switchMode() {
+        if (switchInProgress) return
         if (!DisplayShell.hasAccess(this)) { showAccessRequired(); return }
         val hasProfile = prefs.getInt("width", 0) > 0 && prefs.getInt("height", 0) > 0 && prefs.getInt("dpi", 0) > 0
-        if (!prefs.getBoolean("custom_active", false) && !hasProfile) {
+        if (!customActive && !hasProfile) {
             toast("Сначала задайте разрешение и DPI в настройках")
             startActivity(Intent(this, SettingsActivity::class.java))
             return
         }
+        switchInProgress = true
         toggle.isEnabled = false
+        toggle.text = "ПЕРЕКЛЮЧАЮ…"
         toggle.alpha = .65f
         Thread {
             try {
-                customActive = ModeSwitcher.toggle(this@MainActivity)
+                val newState = ModeSwitcher.toggle(this@MainActivity)
                 runOnUiThread {
+                    customActive = newState
+                    switchInProgress = false
                     toggle.isEnabled = true
                     toggle.alpha = 1f
                     render()
@@ -185,26 +201,35 @@ class MainActivity : Activity() {
                 }
             } catch (e: Exception) {
                 runOnUiThread {
+                    switchInProgress = false
                     toggle.isEnabled = true
                     toggle.alpha = 1f
+                    render()
                     toast(e.message ?: "Не удалось изменить параметры экрана")
+                    loadNative()
                 }
             }
         }.start()
     }
 
+    private fun currentCustomDescription(): String {
+        val w = prefs.getInt("width", 0)
+        val h = prefs.getInt("height", 0)
+        val d = prefs.getInt("dpi", 0)
+        return "Текущий экран  ·  $w × $h  ·  $d DPI"
+    }
+
+    private fun nativeDescription(profile: DisplayProfile) =
+        "Родной экран  ·  ${profile.width} × ${profile.height}  ·  ${profile.dpi} DPI"
+
     private fun render() {
         if (!::toggle.isInitialized || !::state.isInitialized) return
-        state.text = if (customActive) "ПОЛЬЗОВАТЕЛЬСКИЙ ПРОФИЛЬ" else "РОДНОЙ ПРОФИЛЬ"
+        state.text = if (customActive) "ПОЛЬЗОВАТЕЛЬСКИЙ ПРОФИЛЬ АКТИВЕН" else "РОДНОЙ ПРОФИЛЬ АКТИВЕН"
         toggle.text = if (customActive) "ВЕРНУТЬ\nРОДНОЕ" else "ВКЛЮЧИТЬ\nПРОФИЛЬ"
         toggle.background = oval(if (customActive) Color.rgb(255, 202, 139) else MINT)
         toggle.setOnClickListener { switchMode() }
-        if (customActive) {
-            val w = prefs.getInt("width", 0); val h = prefs.getInt("height", 0); val d = prefs.getInt("dpi", 0)
-            detail.text = "Настроенный экран  ·  $w × $h  ·  $d DPI"
-        } else {
-            nativeProfile?.let { detail.text = "Родной экран  ·  ${it.width} × ${it.height}  ·  ${it.dpi} DPI" }
-        }
+        if (customActive) detail.text = currentCustomDescription()
+        else nativeProfile?.let { detail.text = nativeDescription(it) }
     }
 
     private fun rounded(color: Int, radius: Float) = GradientDrawable().apply { setColor(color); cornerRadius = radius }
