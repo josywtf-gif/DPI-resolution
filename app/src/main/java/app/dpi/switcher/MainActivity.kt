@@ -24,8 +24,16 @@ class MainActivity : Activity() {
 
     private val permissionListener = Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
         if (requestCode == DisplayShell.REQUEST_CODE) {
-            if (grantResult == android.content.pm.PackageManager.PERMISSION_GRANTED) loadNative()
-            else toast("Разрешение Shizuku не предоставлено")
+            if (grantResult == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                Thread {
+                    try {
+                        DisplayShell.grantSecureSettings()
+                        runOnUiThread { loadNative() }
+                    } catch (e: Exception) {
+                        runOnUiThread { toast(e.message ?: "Не удалось выдать системное разрешение") }
+                    }
+                }.start()
+            } else toast("Разрешение Shizuku не предоставлено")
         }
     }
 
@@ -34,7 +42,7 @@ class MainActivity : Activity() {
         Shizuku.addRequestPermissionResultListener(permissionListener)
         customActive = prefs.getBoolean("custom_active", false)
         buildUi()
-        if (DisplayShell.hasAccess()) loadNative() else showAccessRequired()
+        if (DisplayShell.hasAccess(this)) loadNative() else showAccessRequired()
     }
 
     override fun onDestroy() {
@@ -109,7 +117,7 @@ class MainActivity : Activity() {
     private fun loadNative() {
         Thread {
             try {
-                val profile = DisplayShell.readNativeProfile()
+                val profile = DisplayShell.readNativeProfile(this@MainActivity)
                 runOnUiThread {
                     nativeProfile = profile
                     detail.text = "Родной экран: ${profile.width} × ${profile.height} · ${profile.dpi} DPI"
@@ -132,7 +140,7 @@ class MainActivity : Activity() {
     }
 
     private fun switchMode() {
-        if (!DisplayShell.hasAccess()) { showAccessRequired(); return }
+        if (!DisplayShell.hasAccess(this)) { showAccessRequired(); return }
         val target = !customActive
         val custom = DisplayProfile(
             prefs.getInt("width", 0), prefs.getInt("height", 0), prefs.getInt("dpi", 0)
@@ -145,7 +153,7 @@ class MainActivity : Activity() {
         toggle.isEnabled = false
         Thread {
             try {
-                if (target) DisplayShell.apply(custom) else DisplayShell.resetNative()
+                if (target) DisplayShell.apply(this@MainActivity, custom) else DisplayShell.resetNative(this@MainActivity)
                 customActive = target
                 prefs.edit().putBoolean("custom_active", customActive).apply()
                 runOnUiThread { render(); toggle.isEnabled = true; toast(if (target) "Пользовательский режим включён" else "Родной режим восстановлен") }
