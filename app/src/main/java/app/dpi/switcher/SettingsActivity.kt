@@ -112,8 +112,10 @@ class SettingsActivity : Activity() {
                 "4. Подтвердите запрос доступа Shizuku.\n\n" +
                 "Вариант 2 — ADB\n" +
                 "1. Включите параметры разработчика и USB-отладку.\n" +
-                "2. Подключите телефон к компьютеру и выполните команду запуска Shizuku: см. руководство Shizuku.\n" +
-                "3. После запуска Shizuku подтвердите доступ для DPI.\n\n" +
+                "2. Подключите телефон к компьютеру, включите USB-отладку и выполните:\n" +
+                "adb shell pm grant app.dpi.switcher android.permission.WRITE_SECURE_SETTINGS\n" +
+                "3. Полностью закройте и снова откройте DPI.\n\n" +
+                "Если команда ADB недоступна, запустите Shizuku через беспроводную отладку и выдайте DPI доступ в запросе Shizuku.\n\n" +
                 "Если изображение стало неудобным, подключите ADB и выполните:\n" +
                 "adb shell wm size reset\n" +
                 "adb shell wm density reset"
