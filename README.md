@@ -1,27 +1,37 @@
 # DPI
 
-A minimal Android display switcher based on the display-control approach used by [Scalara](https://github.com/OhMyDitzzy/Scalara).
+A minimal Android display switcher based on the display-management approach used by [Scalara](https://github.com/OhMyDitzzy/Scalara).
 
-## What it does
-- Detects and preserves the physical display resolution and density as the immutable **Native** profile.
-- Lets the user configure one custom resolution and DPI.
-- A single large center button switches between Native and Custom.
-- Applies changes immediately through Shizuku shell access; no reboot is required.
-- Includes setup instructions for starting Shizuku through wireless debugging or ADB.
+## Features
+- Reads the physical (unforced) display resolution and density through Android's hidden `IWindowManager` API.
+- Keeps the Native profile read-only: it cannot be edited or deleted.
+- Stores one Custom profile (width, height, DPI) in app settings.
+- One large center button switches between Native and Custom immediately.
+- Permission can be granted either directly through ADB or through Shizuku.
+- Includes recovery commands in the in-app help.
 
-## Requirements
-- Android 7.0 (API 24) or newer.
-- Shizuku running and this app authorized. Shizuku can be started using wireless debugging on-device or with ADB from a computer.
+## Permission setup
+
+**ADB (one-time grant):**
+```sh
+adb shell pm grant app.dpi.switcher android.permission.WRITE_SECURE_SETTINGS
+```
+Then reopen DPI.
+
+**Shizuku:**
+1. Install and start [Shizuku](https://shizuku.rikka.app/).
+2. On Android 11+, Shizuku can be started using Wireless debugging; a computer with ADB can also be used.
+3. In DPI, tap the center button and approve the Shizuku request. DPI then asks Shizuku to grant `WRITE_SECURE_SETTINGS` once.
 
 ## Build
-The GitHub Actions workflow builds a debug APK on every push. The APK is available as the `DPI-debug` artifact.
+GitHub Actions builds a debug APK on every push to `main`. Download the `DPI-debug` artifact from the workflow run.
 
-## Safety
-The Native profile is read from the device's physical display metrics and cannot be edited or deleted. If a custom mode becomes unusable, run:
+## Recovery
+If the display becomes difficult to use, connect ADB and run:
 ```sh
 adb shell wm size reset
 adb shell wm density reset
 ```
 
-## Attribution
-The display-management concept and implementation approach are informed by Scalara by OhMyDitzzy. Scalara is licensed under Apache License 2.0. This repository is an independent minimal implementation; see `NOTICE` and `LICENSE`.
+## Attribution and license
+DPI is an independent minimal implementation inspired by Scalara's display-management approach. The hidden WindowManager controller is adapted from Scalara by OhMyDitzzy, under Apache License 2.0. See `NOTICE` and `LICENSE`.
