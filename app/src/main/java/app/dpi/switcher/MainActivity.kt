@@ -2,6 +2,8 @@ package app.dpi.switcher
 
 import android.app.Activity
 import android.content.Intent
+import android.content.ComponentName
+import android.service.quicksettings.TileService
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -146,11 +148,8 @@ class MainActivity : Activity() {
 
     private fun switchMode() {
         if (!DisplayShell.hasAccess(this)) { showAccessRequired(); return }
-        val target = !customActive
-        val custom = DisplayProfile(
-            prefs.getInt("width", 0), prefs.getInt("height", 0), prefs.getInt("dpi", 0)
-        )
-        if (target && (custom.width == 0 || custom.height == 0 || custom.dpi == 0)) {
+        val hasProfile = prefs.getInt("width", 0) > 0 && prefs.getInt("height", 0) > 0 && prefs.getInt("dpi", 0) > 0
+        if (!prefs.getBoolean("custom_active", false) && !hasProfile) {
             toast("Сначала задайте разрешение и DPI в настройках")
             startActivity(Intent(this, SettingsActivity::class.java))
             return
@@ -158,10 +157,16 @@ class MainActivity : Activity() {
         toggle.isEnabled = false
         Thread {
             try {
-                if (target) DisplayShell.apply(this@MainActivity, custom) else DisplayShell.resetNative(this@MainActivity)
-                customActive = target
-                prefs.edit().putBoolean("custom_active", customActive).apply()
-                runOnUiThread { render(); toggle.isEnabled = true; toast(if (target) "Пользовательский режим включён" else "Родной режим восстановлен") }
+                customActive = ModeSwitcher.toggle(this@MainActivity)
+                runOnUiThread {
+                    render()
+                    toggle.isEnabled = true
+                    TileService.requestListeningState(
+                        this@MainActivity,
+                        ComponentName(this@MainActivity, DpiTileService::class.java)
+                    )
+                    toast(if (customActive) "Пользовательский режим включён" else "Родной режим восстановлен")
+                }
             } catch (e: Exception) {
                 runOnUiThread { toggle.isEnabled = true; toast(e.message ?: "Не удалось изменить экран") }
             }
