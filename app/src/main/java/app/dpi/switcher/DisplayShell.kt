@@ -30,10 +30,26 @@ object DisplayShell {
     fun grantSecureSettings() {
         if (!Shizuku.pingBinder() || Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED)
             throw SecurityException("Нет разрешения Shizuku")
-        val process = Shizuku.newProcess(
-            arrayOf("sh", "-c", "pm grant app.dpi.switcher android.permission.WRITE_SECURE_SETTINGS"),
-            null, null
-        )
+        // Shizuku 13.1.x keeps newProcess private. Invoke that API reflectively
+        // so the command still runs as the Shizuku shell user without compile-time
+        // access to a private method.
+        val process = try {
+            val method = Shizuku::class.java.getDeclaredMethod(
+                "newProcess",
+                Array<String>::class.java,
+                Array<String>::class.java,
+                String::class.java
+            )
+            method.isAccessible = true
+            method.invoke(
+                null,
+                arrayOf("sh", "-c", "pm grant app.dpi.switcher android.permission.WRITE_SECURE_SETTINGS"),
+                null,
+                null
+            ) as Process
+        } catch (e: ReflectiveOperationException) {
+            throw IllegalStateException("Не удалось запустить команду через Shizuku: ${e.message}", e)
+        }
         val output = BufferedReader(InputStreamReader(process.inputStream)).readText()
         val error = BufferedReader(InputStreamReader(process.errorStream)).readText()
         val code = process.waitFor()
